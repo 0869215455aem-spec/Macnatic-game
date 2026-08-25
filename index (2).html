@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Motor Control Master - เกมต่อวงจรแมกเนติกคอนแทคเตอร์ฉบับง่าย</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Kanit -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            user-select: none;
+            background-color: #0b1329;
+        }
+
+        /* Pulsing ring highlight for active wire pin targets */
+        .guide-pulse {
+            animation: pulse-ring 1.2s infinite ease-in-out;
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.9); }
+            50% { transform: scale(1.25); box-shadow: 0 0 0 14px rgba(245, 158, 11, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        /* Fan spin animations */
+        .fan-spin-cw {
+            animation: spin 0.4s linear infinite;
+        }
+        .fan-spin-ccw {
+            animation: spin-reverse 0.4s linear infinite;
+        }
+        .fan-spin-slow {
+            animation: spin 0.9s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes spin-reverse {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        /* Animated current flow on SVG wires */
+        .wire-animated {
+            stroke-dasharray: 6 6;
+            animation: dash 0.8s linear infinite;
+        }
+        @keyframes dash {
+            to { stroke-dashoffset: -12; }
+        }
+
+        /* Plunger active state */
+        .plunger-engaged {
+            transform: translateY(7px);
+            filter: brightness(1.3);
+            border-color: #38bdf8 !important;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+    <!-- Top Header Navigation -->
+    <header class="bg-slate-900/90 border-b border-slate-800 px-4 py-3 sticky top-0 z-50 backdrop-blur shadow-lg">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+            
+            <!-- Brand Logo -->
+            <div class="flex items-center space-x-3">
+                <div class="bg-gradient-to-tr from-amber-500 to-yellow-400 text-slate-950 p-2.5 rounded-2xl font-black text-2xl shadow-lg shadow-amber-500/20">
+                    <i class="fa-solid fa-bolt"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wide text-amber-400">Motor Control Master</h1>
+                    <p class="text-xs text-slate-400">เกมเรียนรู้และฝึกต่อวงจรแมกเนติกคอนแทคเตอร์ (ฉบับเล่นง่าย)</p>
+                </div>
+            </div>
+
+            <!-- Circuit Selector Buttons -->
+            <div class="flex items-center bg-slate-950 p-1.5 rounded-2xl border border-slate-800 gap-1 overflow-x-auto max-w-full">
+                <button id="btnLevel1" onclick="selectCircuitLevel(1)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center whitespace-nowrap bg-amber-500 text-slate-950 shadow">
+                    <i class="fa-solid fa-bolt mr-1.5"></i> 1. สตาร์ทตรง (DOL)
+                </button>
+                <button id="btnLevel2" onclick="selectCircuitLevel(2)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center whitespace-nowrap text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-arrows-rotate mr-1.5"></i> 2. กลับทางหมุน (F-R)
+                </button>
+                <button id="btnLevel3" onclick="selectCircuitLevel(3)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center whitespace-nowrap text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-star mr-1.5"></i> 3. สตาร์-เดลต้า (Y-Δ)
+                </button>
+            </div>
+
+            <!-- Action Utility Tools -->
+            <div class="flex items-center space-x-2">
+                <button onclick="openSchematicModal()" class="bg-slate-800 hover:bg-slate-700 text-amber-400 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-700 shadow transition flex items-center">
+                    <i class="fa-solid fa-diagram-project mr-1.5"></i> ดูแบบวงจร
+                </button>
+                <button onclick="autoConnectNextStep()" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-xl text-xs font-bold shadow transition flex items-center">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> ต่อให้อัตโนมัติ
+                </button>
+                <button onclick="resetCurrentCircuit()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-700 transition" title="เริ่มใหม่">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN WORKSPACE CONTAINER -->
+    <main class="max-w-7xl mx-auto w-full p-4 flex-1 flex flex-col gap-4">
+        
+        <!-- Instruction Progress Banner -->
+        <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl flex flex-wrap justify-between items-center shadow-lg gap-4">
+            <div class="flex items-center space-x-3">
+                <span id="stepBadge" class="bg-amber-500 text-slate-950 font-black text-xs sm:text-sm px-3 py-1 rounded-full shadow whitespace-nowrap">ขั้นตอน 1/6</span>
+                <div>
+                    <h2 id="circuitTitle" class="text-xs text-amber-400 font-bold uppercase tracking-wider">วงจร Direct On Line (DOL)</h2>
+                    <p id="stepInstruction" class="text-xs sm:text-sm font-medium text-slate-200 mt-0.5">คลิกขั้วไฟ <span class="text-amber-400 font-bold">L (Phase)</span> แล้วนำไปต่อกับขั้ว <span class="text-amber-400 font-bold">MCB (IN)</span></p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-2">
+                <span id="wireCounter" class="text-xs font-mono bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-slate-400">
+                    ต่อแล้ว: <span id="connectedCount" class="text-amber-400 font-bold">0</span>/<span id="totalStepCount" class="text-slate-300">6</span> เส้น
+                </span>
+            </div>
+        </div>
+
+        <!-- Workbench Arena (Dynamic Component Assembly) -->
+        <div class="relative bg-slate-950/80 border-2 border-slate-800 rounded-3xl p-6 min-h-[460px] flex-1 flex flex-wrap justify-around items-center gap-6 overflow-hidden shadow-2xl">
+            
+            <!-- Dynamic SVG Wire Layer -->
+            <svg id="wireSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+            <!-- DYNAMIC COMPONENTS AREA (Rendered via JS depending on Level) -->
+            <div id="componentsArea" class="w-full flex flex-wrap justify-center items-center gap-6 z-20">
+                <!-- Components injected dynamically by JS -->
+            </div>
+
+        </div>
+
+        <!-- CONTROL PANEL & MOTOR SIMULATOR OUTPUT -->
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col lg:flex-row justify-between items-center shadow-xl gap-4">
+            
+            <!-- Motor & Indicators Visual Output -->
+            <div class="flex items-center space-x-6">
+                
+                <!-- Motor Assembly Visual -->
+                <div class="flex items-center space-x-3 bg-slate-950 p-3 rounded-2xl border border-slate-800">
+                    <div id="motorFanVisual" class="w-14 h-14 rounded-full bg-slate-900 border-2 border-slate-700 flex items-center justify-center text-slate-600 text-2xl transition-all shadow-inner">
+                        <i class="fa-solid fa-fan"></i>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-slate-400 font-mono">สถานะมอเตอร์ 3 เฟส</div>
+                        <div id="motorStatusText" class="text-xs font-bold text-slate-400">หยุดหมุน (STOP)</div>
+                        <div id="motorSpeedRpm" class="text-[11px] font-mono text-slate-500 font-bold">0 RPM</div>
+                    </div>
+                </div>
+
+                <!-- Pilot Indicator Lamps -->
+                <div class="flex items-center space-x-3 bg-slate-950 px-4 py-3 rounded-2xl border border-slate-800">
+                    <!-- Lamp RUN (Green) -->
+                    <div class="flex flex-col items-center">
+                        <div id="lampRun" class="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 transition"></div>
+                        <span class="text-[9px] font-mono text-slate-400 mt-1">RUN</span>
+                    </div>
+                    <!-- Lamp STOP (Red) -->
+                    <div class="flex flex-col items-center">
+                        <div id="lampStop" class="w-5 h-5 rounded-full bg-rose-500 shadow-[0_0_8px_#ef4444] border border-white/40 transition"></div>
+                        <span class="text-[9px] font-mono text-slate-400 mt-1">STOP</span>
+                    </div>
+                    <!-- Lamp REV / DELTA (Yellow/Blue) -->
+                    <div id="lampAuxContainer" class="flex flex-col items-center">
+                        <div id="lampAux" class="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 transition"></div>
+                        <span id="lampAuxLabel" class="text-[9px] font-mono text-slate-400 mt-1">AUX</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Testing Push Buttons Switch Board -->
+            <div class="flex items-center space-x-3 bg-slate-950 p-3 rounded-2xl border border-slate-800 flex-wrap justify-center gap-2">
+                <span class="text-xs font-bold text-slate-400 mr-1">แผงปุ่มควบคุม:</span>
+                
+                <!-- Push Button STOP (NC) -->
+                <button id="btnCtrlStop" onmousedown="pressControlBtn('STOP')" onmouseup="releaseControlBtn('STOP')" class="bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-xl shadow border-b-2 border-rose-900 transition flex items-center">
+                    <i class="fa-solid fa-square mr-1.5"></i> STOP (NC)
+                </button>
+
+                <!-- Push Button START / FORWARD (NO) -->
+                <button id="btnCtrlStartFwd" onmousedown="pressControlBtn('START_FWD')" onmouseup="releaseControlBtn('START_FWD')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-xl shadow border-b-2 border-emerald-900 transition flex items-center">
+                    <i id="btnStartFwdIcon" class="fa-solid fa-play mr-1.5"></i> <span id="btnStartFwdText">START (NO)</span>
+                </button>
+
+                <!-- Push Button REVERSE (NO) - Only visible in F-R mode -->
+                <button id="btnCtrlRev" onmousedown="pressControlBtn('REV')" onmouseup="releaseControlBtn('REV')" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 text-xs font-bold px-4 py-2 rounded-xl shadow border-b-2 border-amber-800 transition flex items-center hidden">
+                    <i class="fa-solid fa-backward-step mr-1.5"></i> REVERSE (NO)
+                </button>
+
+                <!-- Thermal Overload TRIP Simulation Toggle -->
+                <button id="btnTripOverload" onclick="toggleOverloadTrip()" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition flex items-center">
+                    <i class="fa-solid fa-triangle-exclamation mr-1.5"></i> <span id="tripText">จำลอง Overload</span>
+                </button>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- SCHEMATIC DIAGRAM MODAL -->
+    <div id="schematicModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 id="modalTitle" class="text-base font-bold text-amber-400 flex items-center">
+                    <i class="fa-solid fa-diagram-project mr-2"></i> แผนผังวงจรควบคุม (Schematic Diagram)
+                </h3>
+                <button onclick="closeSchematicModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <!-- SVG Schematic Display -->
+            <div id="schematicSvgContainer" class="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex justify-center items-center min-h-[260px]">
+                <!-- Dynamic SVG Diagram Rendered Here -->
+            </div>
+
+            <!-- Explanation Text -->
+            <div id="schematicExplanation" class="text-xs text-slate-300 bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+                คำอธิบายหลักการทำงานของวงจร...
+            </div>
+
+            <button onclick="closeSchematicModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2 rounded-xl text-xs ml-auto transition">
+                เข้าใจแล้ว / ปิดหน้าต่าง
+            </button>
+        </div>
+    </div>
+
+    <!-- LEVEL VICTORY / COMPLETED MODAL -->
+    <div id="victoryModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border-2 border-amber-500/50 rounded-3xl max-w-md w-full p-6 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in duration-300">
+            <div class="w-16 h-16 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center text-3xl mx-auto border border-amber-500/40 shadow-lg shadow-amber-500/20">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+            <div>
+                <span class="text-xs text-amber-400 font-bold uppercase tracking-wider">ยินดีด้วย! ต่อวงจรสำเร็จแล้ว</span>
+                <h3 id="victoryTitle" class="text-xl font-black text-white mt-1">ต่อวงจร DOL สำเร็จเรียบร้อย!</h3>
+                <p id="victoryDesc" class="text-xs text-slate-300 mt-2">คุณสามารถกดปุ่ม START บนแผงควบคุมเพื่อเริ่มทดสอบการทำงานของมอเตอร์ได้ทันที!</p>
+            </div>
+
+            <div class="flex justify-center space-x-3 pt-2">
+                <button onclick="closeVictoryModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-5 py-2.5 rounded-xl border border-slate-700 transition">
+                    ทดลองกดปุ่มเล่น
+                </button>
+                <button id="btnNextLevel" onclick="goToNextLevel()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black px-6 py-2.5 rounded-xl shadow-lg transition flex items-center">
+                    ไปด่านถัดไป <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-slate-950 border-t border-slate-900 py-3 text-center text-[11px] text-slate-500">
+        <p>Motor Control Master (Interactive Simulator) - ออกแบบเพื่อการเรียนรู้ไฟฟ้าอุตสาหกรรมฉบับง่าย</p>
+    </footer>
+
+    <script>
+        // Web Audio Synthesizer for rich audio feedback
+        const AudioFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            },
+            click() {
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(500, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(250, this.ctx.currentTime + 0.04);
+                    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                    gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.04);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.04);
+                } catch(e){}
+            },
+            snapContactor() {
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(45, this.ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+                    gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.1);
+                } catch(e){}
+            },
+            victory() {
+                try {
+                    this.init();
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.1);
+                    osc.frequency.setValueAtTime(783.99, now + 0.2);
+                    osc.frequency.setValueAtTime(1046.50, now + 0.3);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                } catch(e){}
+            }
+        };
+
+        // --- LEVEL DEFINITIONS AND STEP RULES ---
+        let currentLevel = 1;
+        let currentStepIndex = 0;
+        let selectedPin = null;
+        let userWires = [];
+        let overloadTripped = false;
+        let timerInterval = null;
+        let starDeltaState = 'OFF'; // OFF, STAR, DELTA
+
+        // Circuit Level Data Specs
+        const CIRCUITS = {
+            1: {
+                id: 'dol',
+                title: 'วงจร Direct On Line (DOL)',
+                desc: 'วงจรสตาร์ทตรงแบบพื้นฐาน คอยล์แมกเนติกจะทำงานเมื่อกดปุ่ม START และใช้คอนแทคช่วย NO (13-14) ล็อกการทำงานไว้ (Self-Holding)',
+                steps: [
+                    { from: 'PWR_L', to: 'MCB_IN', label: 'คลิกขั้วไฟ <span class="text-amber-400 font-bold">L (Phase)</span> ลากไปต่อเข้า <span class="text-amber-400 font-bold">MCB (IN)</span>' },
+                    { from: 'MCB_OUT', to: 'PB_STOP_11', label: 'คลิกขั้ว <span class="text-amber-400 font-bold">MCB (OUT)</span> ลากไปต่อขั้วขาเข้าของสวิตช์ <span class="text-rose-400 font-bold">STOP (NC 11)</span>' },
+                    { from: 'PB_STOP_12', to: 'PB_START_13', label: 'คลิกขั้วขาออกสวิตช์ <span class="text-rose-400 font-bold">STOP (NC 12)</span> ลากไปต่อเข้าขั้วสวิตช์ <span class="text-emerald-400 font-bold">START (NO 13)</span>' },
+                    { from: 'PB_START_14', to: 'KM1_A1', label: 'คลิกขั้วขาออกสวิตช์ <span class="text-emerald-400 font-bold">START (NO 14)</span> ลากไปต่อเข้าขั้วคอยล์ <span class="text-sky-400 font-bold">KM1 (A1)</span>' },
+                    { from: 'PB_START_13', to: 'KM1_NO_13', label: 'คลิกขั้ว <span class="text-emerald-400 font-bold">START (13)</span> ต่อขนานกับขั้ว <span class="text-sky-400 font-bold">KM1 (NO 13)</span> เพื่อทำ Self-Holding' },
+                    { from: 'PB_START_14', to: 'KM1_NO_14', label: 'คลิกขั้ว <span class="text-emerald-400 font-bold">START (14)</span> ต่อขนานกับขั้ว <span class="text-sky-400 font-bold">KM1 (NO 14)</span> สรุปวงจรล็อกตัวเอง' },
+                    { from: 'KM1_A2', to: 'OL_95', label: 'คลิกขั้วคอยล์ <span class="text-sky-400 font-bold">KM1 (A2)</span> นำไปต่อผ่านสวิตช์โอเวอร์โหลด <span class="text-amber-400 font-bold">OL (95)</span>' },
+                    { from: 'OL_96', to: 'PWR_N', label: 'คลิกขั้ว <span class="text-amber-400 font-bold">OL (96)</span> ลากไปต่อเข้าขั้วสาย <span class="text-sky-400 font-bold">N (Neutral)</span> เพื่อให้ครบวงจร!' }
+                ]
+            },
+            2: {
+                id: 'fwd_rev',
+                title: 'วงจรกลับทางหมุน (Forward - Reverse)',
+                desc: 'วงจรควบคุมให้มอเตอร์หมุนได้ 2 ทิศทาง โดยมี Electrical Interlock ป้องกันไม่ให้แมกเนติกสับพร้อมกัน 2 ตัว',
+                steps: [
+                    { from: 'PWR_L', to: 'MCB_IN', label: 'คลิกขั้ว <span class="text-amber-400 font-bold">L</span> ต่อเข้า <span class="text-amber-400 font-bold">MCB (IN)</span>' },
+                    { from: 'MCB_OUT', to: 'PB_STOP_11', label: 'คลิก <span class="text-amber-400 font-bold">MCB (OUT)</span> ต่อเข้าสวิตช์รวม <span class="text-rose-400 font-bold">STOP (NC 11)</span>' },
+                    { from: 'PB_STOP_12', to: 'PB_FWD_13', label: 'คลิก <span class="text-rose-400 font-bold">STOP (12)</span> ต่อเข้าสวิตช์ <span class="text-emerald-400 font-bold">FORWARD (NO 13)</span>' },
+                    { from: 'PB_STOP_12', to: 'PB_REV_13', label: 'คลิก <span class="text-rose-400 font-bold">STOP (12)</span> ต่อพ่วงเข้าสวิตช์ <span class="text-amber-400 font-bold">REVERSE (NO 13)</span>' },
+                    { from: 'PB_FWD_14', to: 'KM2_NC_21', label: 'ต่อขาออก <span class="text-emerald-400 font-bold">FWD (14)</span> ผ่านขั้วอินเตอร์ล็อก <span class="text-sky-400 font-bold">KM2 (NC 21)</span>' },
+                    { from: 'KM2_NC_22', to: 'KM1_A1', label: 'ต่อออกจาก <span class="text-sky-400 font-bold">KM2 (NC 22)</span> ไปเข้าคอยล์ <span class="text-emerald-400 font-bold">KM1 (A1)</span>' },
+                    { from: 'PB_REV_14', to: 'KM1_NC_21', label: 'ต่อขาออก <span class="text-amber-400 font-bold">REV (14)</span> ผ่านขั้วอินเตอร์ล็อก <span class="text-emerald-400 font-bold">KM1 (NC 21)</span>' },
+                    { from: 'KM1_NC_22', to: 'KM2_A1', label: 'ต่อออกจาก <span class="text-emerald-400 font-bold">KM1 (NC 22)</span> ไปเข้าคอยล์ <span class="text-sky-400 font-bold">KM2 (A1)</span>' },
+                    { from: 'KM1_A2', to: 'KM2_A2', label: 'เชื่อมขั้วคอยล์นิวทรัล <span class="text-emerald-400 font-bold">KM1 (A2)</span> เข้ากับ <span class="text-sky-400 font-bold">KM2 (A2)</span>' },
+                    { from: 'KM2_A2', to: 'PWR_N', label: 'ต่อสาย N นิวทรัล <span class="text-sky-400 font-bold">A2</span> กลับเข้าขั้ว <span class="text-sky-400 font-bold">N (Neutral)</span>' }
+                ]
+            },
+            3: {
+                id: 'star_delta',
+                title: 'วงจรสตาร์-เดลต้า (Star - Delta Y-Δ)',
+                desc: 'วงจรลดแรงดันและกระแสขณะสตาร์ทมอเตอร์ โดยเริ่มทำงานแบบ Star (KM1+KM3) เมื่อถึงเวลาที่ตั้งไว้ ไทม์เมอร์จะสลับไปเป็น Delta (KM1+KM2)',
+                steps: [
+                    { from: 'PWR_L', to: 'MCB_IN', label: 'คลิกขั้ว <span class="text-amber-400 font-bold">L</span> นำไปต่อเข้า <span class="text-amber-400 font-bold">MCB (IN)</span>' },
+                    { from: 'MCB_OUT', to: 'PB_STOP_11', label: 'คลิก <span class="text-amber-400 font-bold">MCB (OUT)</span> ต่อเข้าสวิตช์ปุ่มกด <span class="text-rose-400 font-bold">STOP (NC 11)</span>' },
+                    { from: 'PB_STOP_12', to: 'PB_START_13', label: 'ต่อออกจาก <span class="text-rose-400 font-bold">STOP (12)</span> ไปยังสวิตช์ <span class="text-emerald-400 font-bold">START (NO 13)</span>' },
+                    { from: 'PB_START_14', to: 'KM1_A1', label: 'ต่อออกจาก <span class="text-emerald-400 font-bold">START (14)</span> เข้าสั่งงานคอยล์หลัก <span class="text-emerald-400 font-bold">KM1 (A1)</span>' },
+                    { from: 'KM1_A1', to: 'KT1_A1', label: 'ต่อพ่วงสัญญาณคอยล์ <span class="text-emerald-400 font-bold">KM1 (A1)</span> ไปยังคอยล์ไทม์เมอร์ <span class="text-amber-400 font-bold">KT1 (A1)</span>' },
+                    { from: 'KT1_NC_55', to: 'KM3_A1', label: 'ต่อคอนแทคไทม์เมอร์ <span class="text-amber-400 font-bold">KT1 (NC 55)</span> ไปสั่งงานคอยล์แบบสตาร์ <span class="text-purple-400 font-bold">KM3 (A1)</span>' },
+                    { from: 'KT1_NO_56', to: 'KM2_A1', label: 'ต่อคอนแทคไทม์เมอร์ <span class="text-amber-400 font-bold">KT1 (NO 56)</span> ไปสั่งงานคอยล์แบบเดลต้า <span class="text-sky-400 font-bold">KM2 (A1)</span>' },
+                    { from: 'KM1_A2', to: 'PWR_N', label: 'ต่อสายนิวทรัลคอยล์ <span class="text-slate-300 font-bold">A2</span> ทั้งหมดเข้ากับ <span class="text-sky-400 font-bold">N (Neutral)</span>' }
+                ]
+            }
+        };
+
+        // Initialize Level & UI Elements
+        function selectCircuitLevel(levelNum) {
+            AudioFX.click();
+            currentLevel = levelNum;
+            currentStepIndex = 0;
+            userWires = [];
+            selectedPin = null;
+
+            // Navigation Button Styling
+            [1, 2, 3].forEach(n => {
+                const btn = document.getElementById(`btnLevel${n}`);
+                if (n === levelNum) {
+                    btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center whitespace-nowrap bg-amber-500 text-slate-950 shadow";
+                } else {
+                    btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center whitespace-nowrap text-slate-400 hover:text-white";
+                }
+            });
+
+            // Update Control Panel Buttons according to level
+            const btnRev = document.getElementById('btnCtrlRev');
+            const btnStartText = document.getElementById('btnStartFwdText');
+            const lampAuxLabel = document.getElementById('lampAuxLabel');
+
+            if (levelNum === 2) {
+                btnRev.classList.remove('hidden');
+                btnStartText.innerText = 'FORWARD (NO)';
+                lampAuxLabel.innerText = 'REV';
+            } else if (levelNum === 3) {
+                btnRev.classList.add('hidden');
+                btnStartText.innerText = 'START (NO)';
+                lampAuxLabel.innerText = 'DELTA';
+            } else {
+                btnRev.classList.add('hidden');
+                btnStartText.innerText = 'START (NO)';
+                lampAuxLabel.innerText = 'AUX';
+            }
+
+            renderComponentsForLevel(levelNum);
+            updateStepUI();
+            resetSimulatorState();
+        }
+
+        // RENDER DYNAMIC HARDWARE COMPONENTS FOR CURRENT LEVEL
+        function renderComponentsForLevel(level) {
+            const container = document.getElementById('componentsArea');
+            container.innerHTML = '';
+
+            // Power Supply & MCB Breaker (Common to all)
+            container.innerHTML += `
+                <!-- Power Supply -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-32 shadow-lg">
+                    <div class="text-[11px] font-bold text-amber-400 mb-1">ไฟเลี้ยง 220V</div>
+                    <div class="w-9 h-9 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-lg mb-2">
+                        <i class="fa-solid fa-plug-circle-bolt"></i>
+                    </div>
+                    <div class="flex justify-between w-full px-2">
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-rose-400">L</span>
+                            <button id="pin_PWR_L" onclick="handlePinClick('PWR_L')" class="wire-pin w-5 h-5 rounded-full bg-rose-500 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-sky-400">N</span>
+                            <button id="pin_PWR_N" onclick="handlePinClick('PWR_N')" class="wire-pin w-5 h-5 rounded-full bg-sky-500 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MCB Circuit Breaker -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-32 shadow-lg">
+                    <div class="text-[11px] font-bold text-slate-300 mb-1">เบรกเกอร์ MCB</div>
+                    <div class="w-9 h-9 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center text-emerald-400 text-lg mb-2">
+                        <i class="fa-solid fa-toggle-on"></i>
+                    </div>
+                    <div class="flex justify-between w-full px-2">
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-slate-400">IN</span>
+                            <button id="pin_MCB_IN" onclick="handlePinClick('MCB_IN')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-slate-400">OUT</span>
+                            <button id="pin_MCB_OUT" onclick="handlePinClick('MCB_OUT')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Push Button STOP (NC) -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-32 shadow-lg">
+                    <div class="text-[11px] font-bold text-rose-400 mb-1">ปุ่ม STOP (NC)</div>
+                    <div class="w-8 h-8 rounded-full bg-rose-600/30 border border-rose-500 flex items-center justify-center text-rose-400 text-xs mb-2">NC</div>
+                    <div class="flex justify-between w-full px-2">
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-slate-400">11</span>
+                            <button id="pin_PB_STOP_11" onclick="handlePinClick('PB_STOP_11')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-mono text-slate-400">12</span>
+                            <button id="pin_PB_STOP_12" onclick="handlePinClick('PB_STOP_12')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            if (level === 1) {
+                // DOL Specific Components
+                container.innerHTML += `
+                    <!-- Push Button START (NO) -->
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-32 shadow-lg">
+                        <div class="text-[11px] font-bold text-emerald-400 mb-1">ปุ่ม START (NO)</div>
+                        <div class="w-8 h-8 rounded-full bg-emerald-600/30 border border-emerald-500 flex items-center justify-center text-emerald-400 text-xs mb-2">NO</div>
+                        <div class="flex justify-between w-full px-2">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[9px] font-mono text-slate-400">13</span>
+                                <button id="pin_PB_START_13" onclick="handlePinClick('PB_START_13')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[9px] font-mono text-slate-400">14</span>
+                                <button id="pin_PB_START_14" onclick="handlePinClick('PB_START_14')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Magnetic Contactor KM1 -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-3 flex flex-col items-center w-40 shadow-xl relative">
+                        <div class="text-[11px] font-bold text-sky-400 mb-1">Magnetic KM1</div>
+                        <div id="plunger_KM1" class="w-10 h-6 bg-slate-950 border-2 border-slate-700 rounded flex items-center justify-center mb-2 transition-transform duration-200">
+                            <div class="w-5 h-2.5 bg-sky-500 rounded-sm"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 w-full text-center">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-sky-400">A1</span>
+                                <button id="pin_KM1_A1" onclick="handlePinClick('KM1_A1')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-sky-400">A2</span>
+                                <button id="pin_KM1_A2" onclick="handlePinClick('KM1_A2')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-emerald-400">NO 13</span>
+                                <button id="pin_KM1_NO_13" onclick="handlePinClick('KM1_NO_13')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-emerald-400">NO 14</span>
+                                <button id="pin_KM1_NO_14" onclick="handlePinClick('KM1_NO_14')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Thermal Overload Relay -->
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-32 shadow-lg">
+                        <div class="text-[11px] font-bold text-amber-400 mb-1">Overload (OL)</div>
+                        <div class="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-xs mb-2">95-96</div>
+                        <div class="flex justify-between w-full px-2">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[9px] font-mono text-slate-400">95</span>
+                                <button id="pin_OL_95" onclick="handlePinClick('OL_95')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[9px] font-mono text-slate-400">96</span>
+                                <button id="pin_OL_96" onclick="handlePinClick('OL_96')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow hover:scale-125 transition"></button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (level === 2) {
+                // Forward-Reverse Components
+                container.innerHTML += `
+                    <!-- FWD Push Button (NO) -->
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-28 shadow-lg">
+                        <div class="text-[10px] font-bold text-emerald-400 mb-1">FWD (NO)</div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-slate-400">13</span>
+                                <button id="pin_PB_FWD_13" onclick="handlePinClick('PB_FWD_13')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-slate-400">14</span>
+                                <button id="pin_PB_FWD_14" onclick="handlePinClick('PB_FWD_14')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white transition"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- REV Push Button (NO) -->
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-28 shadow-lg">
+                        <div class="text-[10px] font-bold text-amber-400 mb-1">REV (NO)</div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-slate-400">13</span>
+                                <button id="pin_PB_REV_13" onclick="handlePinClick('PB_REV_13')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white transition"></button>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="text-[8px] font-mono text-slate-400">14</span>
+                                <button id="pin_PB_REV_14" onclick="handlePinClick('PB_REV_14')" class="wire-pin w-5 h-5 rounded-full bg-amber-400 border-2 border-white transition"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KM1 (Forward Contactor) -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-3 flex flex-col items-center w-36 shadow-xl">
+                        <div class="text-[10px] font-bold text-emerald-400 mb-1">KM1 (Forward)</div>
+                        <div id="plunger_KM1" class="w-8 h-5 bg-slate-950 border border-slate-700 rounded flex items-center justify-center mb-1">
+                            <div class="w-4 h-2 bg-emerald-500 rounded-sm"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-1 w-full text-center">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KM1_A1" onclick="handlePinClick('KM1_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A2</span><button id="pin_KM1_A2" onclick="handlePinClick('KM1_A2')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-rose-400">NC 21</span><button id="pin_KM1_NC_21" onclick="handlePinClick('KM1_NC_21')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-rose-400">NC 22</span><button id="pin_KM1_NC_22" onclick="handlePinClick('KM1_NC_22')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+
+                    <!-- KM2 (Reverse Contactor) -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-3 flex flex-col items-center w-36 shadow-xl">
+                        <div class="text-[10px] font-bold text-amber-400 mb-1">KM2 (Reverse)</div>
+                        <div id="plunger_KM2" class="w-8 h-5 bg-slate-950 border border-slate-700 rounded flex items-center justify-center mb-1">
+                            <div class="w-4 h-2 bg-amber-500 rounded-sm"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-1 w-full text-center">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KM2_A1" onclick="handlePinClick('KM2_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A2</span><button id="pin_KM2_A2" onclick="handlePinClick('KM2_A2')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-rose-400">NC 21</span><button id="pin_KM2_NC_21" onclick="handlePinClick('KM2_NC_21')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-rose-400">NC 22</span><button id="pin_KM2_NC_22" onclick="handlePinClick('KM2_NC_22')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+                `;
+            } else if (level === 3) {
+                // Star-Delta Components
+                container.innerHTML += `
+                    <!-- Push Button START (NO) -->
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex flex-col items-center w-28 shadow-lg">
+                        <div class="text-[10px] font-bold text-emerald-400 mb-1">START (NO)</div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-slate-400">13</span><button id="pin_PB_START_13" onclick="handlePinClick('PB_START_13')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-slate-400">14</span><button id="pin_PB_START_14" onclick="handlePinClick('PB_START_14')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+
+                    <!-- KM1 (Main Contactor) -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-2.5 flex flex-col items-center w-32 shadow-xl">
+                        <div class="text-[10px] font-bold text-emerald-400 mb-1">KM1 (Main)</div>
+                        <div id="plunger_KM1" class="w-7 h-4 bg-slate-950 border border-slate-700 rounded mb-1"></div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KM1_A1" onclick="handlePinClick('KM1_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A2</span><button id="pin_KM1_A2" onclick="handlePinClick('KM1_A2')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+
+                    <!-- KT1 (Timer Relay) -->
+                    <div class="bg-slate-900/95 border-2 border-amber-500/40 rounded-2xl p-2.5 flex flex-col items-center w-36 shadow-xl">
+                        <div class="text-[10px] font-bold text-amber-400 mb-1">KT1 (Timer 3s)</div>
+                        <div class="w-7 h-4 bg-amber-500/20 rounded mb-1 flex items-center justify-center text-[8px] text-amber-300 font-mono">3 SEC</div>
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-1 w-full text-center">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KT1_A1" onclick="handlePinClick('KT1_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-rose-400">NC 55</span><button id="pin_KT1_NC_55" onclick="handlePinClick('KT1_NC_55')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-emerald-400">NO 56</span><button id="pin_KT1_NO_56" onclick="handlePinClick('KT1_NO_56')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+
+                    <!-- KM3 (Star Contactor) -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-2.5 flex flex-col items-center w-32 shadow-xl">
+                        <div class="text-[10px] font-bold text-purple-400 mb-1">KM3 (Star Y)</div>
+                        <div id="plunger_KM3" class="w-7 h-4 bg-slate-950 border border-slate-700 rounded mb-1"></div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KM3_A1" onclick="handlePinClick('KM3_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+
+                    <!-- KM2 (Delta Contactor) -->
+                    <div class="bg-slate-900/95 border-2 border-slate-700 rounded-2xl p-2.5 flex flex-col items-center w-32 shadow-xl">
+                        <div class="text-[10px] font-bold text-sky-400 mb-1">KM2 (Delta Δ)</div>
+                        <div id="plunger_KM2" class="w-7 h-4 bg-slate-950 border border-slate-700 rounded mb-1"></div>
+                        <div class="flex justify-between w-full px-1">
+                            <div class="flex flex-col items-center"><span class="text-[8px] text-sky-400">A1</span><button id="pin_KM2_A1" onclick="handlePinClick('KM2_A1')" class="wire-pin w-4 h-4 rounded-full bg-amber-400 border border-white"></button></div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        // Handle Pin Clicks & Wire Connection Step Validation
+        function handlePinClick(pinId) {
+            AudioFX.click();
+            const currentSteps = CIRCUITS[currentLevel].steps;
+
+            if (currentStepIndex >= currentSteps.length) return;
+            const target = currentSteps[currentStepIndex];
+
+            if (!selectedPin) {
+                // First pin selection
+                if (pinId === target.from || pinId === target.to) {
+                    selectedPin = pinId;
+                    document.getElementById(`pin_${pinId}`).classList.add('ring-4', 'ring-amber-400');
+                }
+            } else {
+                // Second pin selection
+                if ((selectedPin === target.from && pinId === target.to) ||
+                    (selectedPin === target.to && pinId === target.from)) {
+                    
+                    // Successful wire connection!
+                    userWires.push({ from: target.from, to: target.to });
+                    document.getElementById(`pin_${selectedPin}`).classList.remove('ring-4', 'ring-amber-400');
+                    selectedPin = null;
+                    currentStepIndex++;
+                    AudioFX.snapContactor();
+
+                    updateStepUI();
+
+                    if (currentStepIndex >= currentSteps.length) {
+                        triggerVictory();
+                    }
+                } else {
+                    // Invalid connection point
+                    document.getElementById(`pin_${selectedPin}`).classList.remove('ring-4', 'ring-amber-400');
+                    selectedPin = null;
+                }
+            }
+        }
+
+        function autoConnectNextStep() {
+            AudioFX.click();
+            const currentSteps = CIRCUITS[currentLevel].steps;
+            if (currentStepIndex >= currentSteps.length) return;
+
+            const target = currentSteps[currentStepIndex];
+            userWires.push({ from: target.from, to: target.to });
+            if (selectedPin) {
+                const el = document.getElementById(`pin_${selectedPin}`);
+                if (el) el.classList.remove('ring-4', 'ring-amber-400');
+                selectedPin = null;
+            }
+            currentStepIndex++;
+            AudioFX.snapContactor();
+            updateStepUI();
+
+            if (currentStepIndex >= currentSteps.length) {
+                triggerVictory();
+            }
+        }
+
+        function updateStepUI() {
+            const currentData = CIRCUITS[currentLevel];
+            const steps = currentData.steps;
+
+            document.getElementById('circuitTitle').innerText = currentData.title;
+            document.getElementById('connectedCount').innerText = currentStepIndex;
+            document.getElementById('totalStepCount').innerText = steps.length;
+
+            // Clear highlight rings
+            document.querySelectorAll('.wire-pin').forEach(p => p.classList.remove('guide-pulse'));
+
+            if (currentStepIndex < steps.length) {
+                const step = steps[currentStepIndex];
+                document.getElementById('stepBadge').innerText = `ขั้นตอน ${currentStepIndex + 1}/${steps.length}`;
+                document.getElementById('stepInstruction').innerHTML = step.label;
+
+                const pinA = document.getElementById(`pin_${step.from}`);
+                const pinB = document.getElementById(`pin_${step.to}`);
+                if (pinA) pinA.classList.add('guide-pulse');
+                if (pinB) pinB.classList.add('guide-pulse');
+            } else {
+                document.getElementById('stepBadge').innerText = 'สมบูรณ์!';
+                document.getElementById('stepBadge').className = "bg-emerald-500 text-white font-black text-xs sm:text-sm px-3 py-1 rounded-full shadow";
+                document.getElementById('stepInstruction').innerHTML = `<span class="text-emerald-400 font-bold">ยอดเยี่ยม! ต่อสายไฟครบสมบูรณ์แล้ว กดปุ่มแผงควบคุมด้านล่างเพื่อสั่งงานมอเตอร์ได้เลย</span>`;
+            }
+
+            drawWiresSvg();
+        }
+
+        // Render Smooth Bezier SVG Wires
+        function drawWiresSvg() {
+            const svg = document.getElementById('wireSvg');
+            svg.innerHTML = '';
+
+            userWires.forEach(w => {
+                const elA = document.getElementById(`pin_${w.from}`);
+                const elB = document.getElementById(`pin_${w.to}`);
+                if (!elA || !elB) return;
+
+                const rectA = elA.getBoundingClientRect();
+                const rectB = elB.getBoundingClientRect();
+                const svgRect = svg.getBoundingClientRect();
+
+                const x1 = rectA.left + rectA.width / 2 - svgRect.left;
+                const y1 = rectA.top + rectA.height / 2 - svgRect.top;
+                const x2 = rectB.left + rectB.width / 2 - svgRect.left;
+                const y2 = rectB.top + rectB.height / 2 - svgRect.top;
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const dx = Math.abs(x2 - x1) * 0.45;
+                const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+                path.setAttribute('d', d);
+                path.setAttribute('fill', 'none');
+                path.setAttribute('stroke', '#f59e0b');
+                path.setAttribute('stroke-width', '3.5');
+                path.setAttribute('stroke-linecap', 'round');
+
+                svg.appendChild(path);
+            });
+        }
+
+        // --- CONTROL SIMULATOR LOGIC & MOTOR STATES ---
+        let isHoldingKM1 = false;
+        let isHoldingKM2 = false;
+
+        function pressControlBtn(btnType) {
+            AudioFX.click();
+            if (currentStepIndex < CIRCUITS[currentLevel].steps.length) return; // Must finish wiring first
+            if (overloadTripped) return;
+
+            if (currentLevel === 1) {
+                // DOL Circuit Simulation
+                if (btnType === 'START_FWD') {
+                    isHoldingKM1 = true;
+                    setMotorRunning('FWD', 1450);
+                    setContactorPlunger('KM1', true);
+                } else if (btnType === 'STOP') {
+                    isHoldingKM1 = false;
+                    setMotorStop();
+                    setContactorPlunger('KM1', false);
+                }
+            } else if (currentLevel === 2) {
+                // Forward - Reverse Simulation
+                if (btnType === 'START_FWD' && !isHoldingKM2) {
+                    isHoldingKM1 = true;
+                    setMotorRunning('FWD', 1450);
+                    setContactorPlunger('KM1', true);
+                    setContactorPlunger('KM2', false);
+                } else if (btnType === 'REV' && !isHoldingKM1) {
+                    isHoldingKM2 = true;
+                    setMotorRunning('REV', 1450);
+                    setContactorPlunger('KM1', false);
+                    setContactorPlunger('KM2', true);
+                } else if (btnType === 'STOP') {
+                    isHoldingKM1 = false;
+                    isHoldingKM2 = false;
+                    setMotorStop();
+                    setContactorPlunger('KM1', false);
+                    setContactorPlunger('KM2', false);
+                }
+            } else if (currentLevel === 3) {
+                // Star - Delta Simulation
+                if (btnType === 'START_FWD') {
+                    startStarDeltaSequence();
+                } else if (btnType === 'STOP') {
+                    stopStarDeltaSequence();
+                }
+            }
+        }
+
+        function releaseControlBtn(btnType) {
+            // Self-Holding logic keeps KM1 active even when button is released!
+        }
+
+        function startStarDeltaSequence() {
+            starDeltaState = 'STAR';
+            setContactorPlunger('KM1', true);
+            setContactorPlunger('KM3', true);
+            setContactorPlunger('KM2', false);
+            setMotorRunning('STAR', 950);
+
+            // Timer switches from Star to Delta after 3 Seconds
+            clearTimeout(timerInterval);
+            timerInterval = setTimeout(() => {
+                if (starDeltaState === 'STAR' && !overloadTripped) {
+                    starDeltaState = 'DELTA';
+                    AudioFX.snapContactor();
+                    setContactorPlunger('KM3', false);
+                    setContactorPlunger('KM2', true);
+                    setMotorRunning('DELTA', 2900);
+                }
+            }, 3000);
+        }
+
+        function stopStarDeltaSequence() {
+            clearTimeout(timerInterval);
+            starDeltaState = 'OFF';
+            setContactorPlunger('KM1', false);
+            setContactorPlunger('KM2', false);
+            setContactorPlunger('KM3', false);
+            setMotorStop();
+        }
+
+        function setMotorRunning(mode, rpm) {
+            AudioFX.snapContactor();
+            const fan = document.getElementById('motorFanVisual');
+            const statusText = document.getElementById('motorStatusText');
+            const speedText = document.getElementById('motorSpeedRpm');
+            const lampRun = document.getElementById('lampRun');
+            const lampStop = document.getElementById('lampStop');
+            const lampAux = document.getElementById('lampAux');
+
+            lampRun.className = "w-5 h-5 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981] border border-white/40 transition";
+            lampStop.className = "w-5 h-5 rounded-full bg-slate-800 border border-slate-700 transition";
+
+            if (mode === 'FWD') {
+                fan.className = "w-14 h-14 rounded-full bg-emerald-950 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 text-2xl shadow-[0_0_15px_rgba(16,185,129,0.4)] fan-spin-cw";
+                statusText.innerText = "หมุนตามเข็ม (FORWARD)";
+                statusText.className = "text-xs font-bold text-emerald-400";
+            } else if (mode === 'REV') {
+                fan.className = "w-14 h-14 rounded-full bg-amber-950 border-2 border-amber-400 flex items-center justify-center text-amber-400 text-2xl shadow-[0_0_15px_rgba(245,158,11,0.4)] fan-spin-ccw";
+                statusText.innerText = "หมุนทวนเข็ม (REVERSE)";
+                statusText.className = "text-xs font-bold text-amber-400";
+                lampAux.className = "w-5 h-5 rounded-full bg-amber-400 shadow-[0_0_10px_#f59e0b] border border-white/40 transition";
+            } else if (mode === 'STAR') {
+                fan.className = "w-14 h-14 rounded-full bg-purple-950 border-2 border-purple-400 flex items-center justify-center text-purple-400 text-2xl shadow-[0_0_15px_rgba(168,85,247,0.4)] fan-spin-slow";
+                statusText.innerText = "กำลังสตาร์ท (STAR Y)";
+                statusText.className = "text-xs font-bold text-purple-400";
+            } else if (mode === 'DELTA') {
+                fan.className = "w-14 h-14 rounded-full bg-sky-950 border-2 border-sky-400 flex items-center justify-center text-sky-400 text-2xl shadow-[0_0_15px_rgba(56,189,248,0.5)] fan-spin-cw";
+                statusText.innerText = "หมุนเต็มกำลัง (DELTA Δ)";
+                statusText.className = "text-xs font-bold text-sky-400";
+                lampAux.className = "w-5 h-5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] border border-white/40 transition";
+            }
+
+            speedText.innerText = `${rpm} RPM`;
+        }
+
+        function setMotorStop() {
+            const fan = document.getElementById('motorFanVisual');
+            const statusText = document.getElementById('motorStatusText');
+            const speedText = document.getElementById('motorSpeedRpm');
+            const lampRun = document.getElementById('lampRun');
+            const lampStop = document.getElementById('lampStop');
+            const lampAux = document.getElementById('lampAux');
+
+            fan.className = "w-14 h-14 rounded-full bg-slate-900 border-2 border-slate-700 flex items-center justify-center text-slate-600 text-2xl transition-all shadow-inner";
+            statusText.innerText = "หยุดหมุน (STOP)";
+            statusText.className = "text-xs font-bold text-slate-400";
+            speedText.innerText = "0 RPM";
+
+            lampRun.className = "w-5 h-5 rounded-full bg-slate-800 border border-slate-700 transition";
+            lampStop.className = "w-5 h-5 rounded-full bg-rose-500 shadow-[0_0_8px_#ef4444] border border-white/40 transition";
+            lampAux.className = "w-5 h-5 rounded-full bg-slate-800 border border-slate-700 transition";
+        }
+
+        function setContactorPlunger(kmId, active) {
+            const plunger = document.getElementById(`plunger_${kmId}`);
+            if (plunger) {
+                if (active) {
+                    plunger.classList.add('plunger-engaged');
+                } else {
+                    plunger.classList.remove('plunger-engaged');
+                }
+            }
+        }
+
+        function toggleOverloadTrip() {
+            AudioFX.click();
+            overloadTripped = !overloadTripped;
+            const tripBtn = document.getElementById('tripText');
+
+            if (overloadTripped) {
+                tripBtn.innerText = 'รีเซ็ต Fault Overload';
+                pressControlBtn('STOP');
+                alertModal("⚠️ Overload Trip!", "ตรวจพบกระแสไฟฟ้าเกินกำหนด! สวิตช์ Overload ตัดวงจรควบคุมทำให้มอเตอร์หยุดหมุนทันทีเพื่อความปลอดภัย");
+            } else {
+                tripBtn.innerText = 'จำลอง Overload';
+            }
+        }
+
+        function resetSimulatorState() {
+            isHoldingKM1 = false;
+            isHoldingKM2 = false;
+            overloadTripped = false;
+            document.getElementById('tripText').innerText = 'จำลอง Overload';
+            setMotorStop();
+            ['KM1', 'KM2', 'KM3'].forEach(km => setContactorPlunger(km, false));
+        }
+
+        function resetCurrentCircuit() {
+            selectCircuitLevel(currentLevel);
+        }
+
+        // --- MODAL CONTROLS & SCHEMATIC VIEWERS ---
+        function triggerVictory() {
+            AudioFX.victory();
+            const modal = document.getElementById('victoryModal');
+            document.getElementById('victoryTitle').innerText = `${CIRCUITS[currentLevel].title} ต่อสายไฟสำเร็จ!`;
+            modal.classList.remove('hidden');
+        }
+
+        function closeVictoryModal() {
+            document.getElementById('victoryModal').classList.add('hidden');
+        }
+
+        function goToNextLevel() {
+            closeVictoryModal();
+            if (currentLevel < 3) {
+                selectCircuitLevel(currentLevel + 1);
+            } else {
+                selectCircuitLevel(1);
+            }
+        }
+
+        function openSchematicModal() {
+            AudioFX.click();
+            const modal = document.getElementById('schematicModal');
+            const svgContainer = document.getElementById('schematicSvgContainer');
+            const explanation = document.getElementById('schematicExplanation');
+
+            document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-diagram-project mr-2"></i> แบบวงจร: ${CIRCUITS[currentLevel].title}`;
+            
+            if (currentLevel === 1) {
+                svgContainer.innerHTML = `
+                    <svg viewBox="0 0 320 200" class="w-full h-auto max-w-sm">
+                        <!-- L Line -->
+                        <line x1="40" y1="30" x2="280" y2="30" stroke="#f59e0b" stroke-width="3"/>
+                        <text x="15" y="35" fill="#f59e0b" font-size="12" font-weight="bold">L</text>
+                        
+                        <!-- MCB Switch -->
+                        <line x1="60" y1="30" x2="60" y2="60" stroke="#38bdf8" stroke-width="2"/>
+                        <text x="70" y="50" fill="#cbd5e1" font-size="10">MCB</text>
+
+                        <!-- STOP Button NC -->
+                        <line x1="60" y1="60" x2="60" y2="90" stroke="#ef4444" stroke-width="2"/>
+                        <text x="70" y="80" fill="#ef4444" font-size="10">STOP (NC)</text>
+
+                        <!-- START Button NO -->
+                        <line x1="60" y1="90" x2="60" y2="130" stroke="#10b981" stroke-width="2"/>
+                        <text x="70" y="115" fill="#10b981" font-size="10">START (NO)</text>
+
+                        <!-- Self Holding NO 13-14 Parallel -->
+                        <path d="M 60 90 L 130 90 L 130 130 L 60 130" fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="4"/>
+                        <text x="140" y="115" fill="#60a5fa" font-size="10">KM1 (13-14)</text>
+
+                        <!-- KM1 Coil -->
+                        <rect x="40" y="130" width="40" height="25" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+                        <text x="47" y="147" fill="#38bdf8" font-size="10" font-weight="bold">KM1</text>
+
+                        <!-- N Line -->
+                        <line x1="40" y1="175" x2="280" y2="175" stroke="#38bdf8" stroke-width="3"/>
+                        <text x="15" y="180" fill="#38bdf8" font-size="12" font-weight="bold">N</text>
+                        <line x1="60" y1="155" x2="60" y2="175" stroke="#38bdf8" stroke-width="2"/>
+                    </svg>
+                `;
+                explanation.innerHTML = `<b>หลักการวงจร DOL:</b> เมื่อกดปุ่ม START ไฟฟ้าจะไหลเข้าคอยล์ KM1 คอนแทคเตอร์สับดึงหน้าสัมผัสช่วย NO (13-14) ให้ต่อถึงกัน ทำให้กระแสไหลผ่าน NO ล็อกตัวเอง (Self-holding) แม้ว่าจะปล่อยนิ้วออกจากปุ่ม START มอเตอร์ก็ยังคงหมุนต่อเนื่อง!`;
+            } else if (currentLevel === 2) {
+                svgContainer.innerHTML = `
+                    <svg viewBox="0 0 340 200" class="w-full h-auto max-w-sm">
+                        <text x="100" y="90" fill="#f59e0b" font-size="12">Diagram: Forward-Reverse Interlock</text>
+                        <rect x="50" y="110" width="90" height="35" fill="#1e293b" stroke="#10b981" stroke-width="2" rx="4"/>
+                        <text x="65" y="132" fill="#10b981" font-size="11" font-weight="bold">KM1 (FWD)</text>
+
+                        <rect x="190" y="110" width="90" height="35" fill="#1e293b" stroke="#f59e0b" stroke-width="2" rx="4"/>
+                        <text x="205" y="132" fill="#f59e0b" font-size="11" font-weight="bold">KM2 (REV)</text>
+                    </svg>
+                `;
+                explanation.innerHTML = `<b>หลักการวงจรกลับทางหมุน:</b> ใช้คอยล์แมกเนติก 2 ตัว (KM1 สำหรับเดินหน้า / KM2 สำหรับถอยหลัง) โดยต่อผ่านคอนแทคปกติปิด NC ของฝั่งตรงข้าม เรียกว่า Electrical Interlock เพื่อป้องกันไม่ให้ไฟชอร์ตข้ามเฟสหากกดปุ่มพร้อมกัน!`;
+            } else {
+                svgContainer.innerHTML = `
+                    <svg viewBox="0 0 340 200" class="w-full h-auto max-w-sm">
+                        <text x="90" y="80" fill="#a855f7" font-size="12">Diagram: Star-Delta Sequence</text>
+                        <rect x="30" y="110" width="75" height="35" fill="#1e293b" stroke="#10b981" stroke-width="2" rx="4"/>
+                        <text x="42" y="132" fill="#10b981" font-size="10" font-weight="bold">KM1 Main</text>
+
+                        <rect x="125" y="110" width="85" height="35" fill="#1e293b" stroke="#a855f7" stroke-width="2" rx="4"/>
+                        <text x="135" y="132" fill="#a855f7" font-size="10" font-weight="bold">KM3 Star (Y)</text>
+
+                        <rect x="230" y="110" width="85" height="35" fill="#1e293b" stroke="#38bdf8" stroke-width="2" rx="4"/>
+                        <text x="238" y="132" fill="#38bdf8" font-size="10" font-weight="bold">KM2 Delta (Δ)</text>
+                    </svg>
+                `;
+                explanation.innerHTML = `<b>หลักการวงจรสตาร์-เดลต้า:</b> ขณะเริ่มสตาร์ท มอเตอร์ต้องการกระแสสูงมาก วงจรจึงสั่งให้ KM1 + KM3 (Star) ทำงานก่อนเพื่อลดแรงดันเหลือ 58% เมื่อไทม์เมอร์ KT1 นับเวลาครบ 3 วนาที จะปลด KM3 ออกและสลับไปดึง KM2 (Delta) ให้มอเตอร์ทำงานเต็มกำลัง 100%!`;
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeSchematicModal() {
+            document.getElementById('schematicModal').classList.add('hidden');
+        }
+
+        function alertModal(title, msg) {
+            alert(`${title}\n\n${msg}`);
+        }
+
+        // Window Event Handler for dynamic redraws
+        window.onload = function() {
+            selectCircuitLevel(1);
+            window.addEventListener('resize', drawWiresSvg);
+        };
+    </script>
+</body>
+</html>
